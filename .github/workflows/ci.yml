@@ -44,3 +44,12 @@ jobs:
         run: |
           python main.py --data data/Bisoprolol_icsr_sample_1068rows.csv --output /tmp/pader_out --provider mock
           python main.py --data data/Bisoprolol_icsr_sample_1068rows.csv --output /tmp/pader_out --provider mock --validate
+
+      - name: Golden regression + generalization proof (offline)
+        run: |
+          python -m src.golden
+          python scripts/make_synthetic.py
+          python main.py --data data/amlodipine_synthetic.csv --config config/amlodipine.json --provider mock --validate --evaluate
+
+      - name: Secrets scan
+        run: python scripts/check_secrets.py

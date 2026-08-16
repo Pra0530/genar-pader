@@ -60,6 +60,20 @@ class ReportValidator:
             for part in re.findall(r"\d{4}|\d{1,2}", str(k)):
                 allowed.add(int(part))
 
+        # Derived label-review figures (preliminary, computation-based):
+        # reported_reactions / unexpected_reports / expected_reports are
+        # legitimate derived numbers that the narrative may cite.
+        try:
+            from src.domain import DomainKnowledge, compute_label_review
+            domain = DomainKnowledge(label_path="config/label.json",
+                                     soc_map_path="config/soc_map.json")
+            lr = compute_label_review(s.get("common_reactions", []), domain)
+            for group in lr["groups"].values():
+                allowed.update(int(r["count"]) for r in group)
+            allowed.update(int(v) for v in lr["totals"].values())
+        except Exception:
+            pass
+
         for date_str in (s.get("temporal_trends", {}).get("earliest", ""),
                          s.get("temporal_trends", {}).get("latest", "")):
             for part in re.findall(r"\d+", str(date_str)):
@@ -101,14 +115,18 @@ class ReportValidator:
         issues = []
 
         missing = []
+        narrative_flat = re.sub(r"(?<=\d),(?=\d)", "", narrative)
         for label, num in self.expected_figures():
-            if str(num) not in narrative:
+            if str(num) not in narrative_flat:
                 missing.append((label, num))
         if missing:
             issues.append({"type": "missing_figure", "items": missing})
 
         untraced = []
-        for num in re.findall(r"\d+", narrative):
+        # Normalize comma-formatted numbers ("1,067" -> "1067") BEFORE
+        # tokenizing, so they are not split into bogus "1" and "67" tokens.
+        normalized = re.sub(r"(?<=\d),(?=\d)", "", narrative)
+        for num in re.findall(r"\d+", normalized):
             n = int(num)
             if n > 0 and n not in self.allowed_numbers and n not in header_numbers:
                 untraced.append(n)

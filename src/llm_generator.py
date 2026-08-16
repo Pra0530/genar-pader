@@ -44,13 +44,13 @@ class LLMGenerator:
     def generate_section(self, section: str, data: Dict[str, Any],
                          context: Optional[str] = None) -> str:
         prompt = self._build_prompt(section, data, context)
-        raw = self._call_provider(prompt)
+        raw = self._call_provider(prompt, data)
         content = self._extract_content(raw)
         return self._ensure_complete(section, data, content)
 
-    def _call_provider(self, prompt: str) -> str:
+    def _call_provider(self, prompt: str, data: Dict[str, Any]) -> str:
         if self.cfg.provider == "mock":
-            return self._mock_response(prompt)
+            return self._mock_response(prompt, data)
         return self._call_google(prompt)
 
     def _call_google(self, prompt: str) -> str:
@@ -83,44 +83,87 @@ class LLMGenerator:
                 print(f"  API error (attempt {attempt}/{self.cfg.max_retries}): {e} — retrying in {delay:.1f}s...")
                 time.sleep(delay)
 
-    def _mock_response(self, prompt: str) -> str:
-        """Deterministic fake LLM output for offline tests (never shipped to regulators)."""
+    def _mock_response(self, prompt: str, data: Dict[str, Any]) -> str:
+        """Deterministic, DATA-DRIVEN fake LLM output for offline tests
+        (never shipped to regulators). Mirrors the pipeline's data packets,
+        so it generalizes to any dataset/config the same way the real
+        provider does."""
         section = self._detect_section(prompt)
+        product = self.config.product_name
         if section == "executive_summary":
-            return ("During the current reporting interval, a total of 1068 adverse experience "
-                    "cases were received for the product. Of these, 1067 were classified as serious "
-                    "and 1 as non-serious.")
+            total = data.get("total_cases", "N/A")
+            serious = data.get("serious_vs_non_serious", {}).get("serious", "N/A")
+            non_serious = data.get("serious_vs_non_serious", {}).get("non-serious", "N/A")
+            return (f"During the current reporting interval, a total of {total} adverse experience "
+                    f"cases were received for {product}. Of these, {serious} were classified as "
+                    f"serious and {non_serious} as non-serious.")
         if section == "demographics":
-            return ("A total of 1068 reports were received, representing 1024 unique patients. "
-                    "The age distribution included 18 patients aged 0-17 and 431 aged 55-74. "
-                    "Sex was reported as female for 520 and male for 518 patients.")
+            age = data.get("age_groups", {})
+            sex = data.get("sex_distribution", {})
+            age_str = ", ".join(f"{k} ({v})" for k, v in age.items()) if age else "N/A"
+            female = sex.get("female", 0)
+            male = sex.get("male", 0)
+            nr = sex.get("not_reported", sex.get("not reported", 0))
+            return (f"A total of {data.get('total_cases', 'N/A')} reports were received, "
+                    f"representing {data.get('unique_cases', 'N/A')} unique patients. "
+                    f"The age distribution included {age_str}. Sex was reported as female for "
+                    f"{female} and male for {male} patients, with {nr} not reported.")
         if section == "reactions":
-            return ("The most common adverse reactions were acute kidney injury (81) and drug "
-                    "ineffective (60). Serious reactions included acute kidney injury (81) and "
-                    "drug ineffective (59).")
+            common = data.get("common_reactions", [])
+            serious = data.get("serious_reactions", [])
+            top_c = ", ".join(f"{r['reaction']} ({r['count']})" for r in common[:3]) or "N/A"
+            top_s = ", ".join(f"{r['reaction']} ({r['count']})" for r in serious[:2]) or "N/A"
+            return (f"The most common adverse reactions were {top_c}. "
+                    f"Serious reactions included {top_s}.")
         if section == "outcomes":
-            return ("513 cases were reported as recovered/resolved and 235 as recovering/resolving. "
-                    "69 cases resulted in a fatal outcome.")
+            outcomes = data.get("outcomes", {})
+            top = ", ".join(f"{k} ({v})" for k, v in outcomes.items()) or "N/A"
+            fatal = outcomes.get("fatal", 0)
+            return (f"Outcome information was available for the reported cases: {top}. "
+                    f"Of these, {fatal} cases resulted in a fatal outcome.")
         if section == "temporal_trends":
-            return ("Reporting spanned 2024-12 to 2025-12. Monthly counts peaked at 108 reports "
-                    "in 2025-10 and were lowest at 66 in 2025-01.")
+            monthly = data.get("temporal_trends", {}).get("monthly_counts", {})
+            if monthly:
+                peak = max(monthly.items(), key=lambda kv: kv[1])
+                trough = min(monthly.items(), key=lambda kv: kv[1])
+                return (f"Reporting spanned {min(monthly)} to {max(monthly)}. Monthly counts "
+                        f"peaked at {peak[1]} reports in {peak[0]} and were lowest at "
+                        f"{trough[1]} in {trough[0]}.")
+            return "Temporal data were insufficient for trend analysis."
         if section == "label_review":
-            return ("Preliminary label screening indicates acute kidney injury (81 reports) is not "
-                    "listed in the curated product label and requires medical review. "
-                    "The MedDRA roll-up is led by renal and urinary disorders.")
+            lr = data.get("label_review", {})
+            groups = lr.get("groups", {})
+            unexpected = groups.get("unexpected", [])
+            top_unexpected = (unexpected[0]["reaction"] + f" ({unexpected[0]['count']})"
+                              if unexpected else "none")
+            return (f"Preliminary computational label screening identified {top_unexpected} as "
+                    f"unexpected, meaning not listed in the curated product label. This finding "
+                    f"requires medical review before regulatory interpretation.")
         if section == "compliance":
-            return ("Per ICH E2A, 69 fatal serious cases create a 7-day expedited obligation and "
-                    "998 other serious cases create a 15-day obligation, computed from reported data.")
+            exp = data.get("expedited", {})
+            return (f"Per ICH E2A, {exp.get('seven_day_obligations', 'N/A')} fatal serious cases "
+                    f"create a 7-day expedited obligation and "
+                    f"{exp.get('fifteen_day_obligations', 'N/A')} other serious cases a 15-day "
+                    f"obligation. These obligations are computed from reported data and remain "
+                    f"pending case-level medical review.")
         return "Mock narrative paragraph for the requested section with enough words to be valid."
 
     @staticmethod
     def _detect_section(prompt: str) -> str:
         lowered = prompt.lower()
-        for key in ("executive summary", "patient demographics", "adverse reactions",
-                    "outcomes section", "temporal analysis", "signal and label review",
-                    "expedited reporting"):
+        mapping = {
+            "executive summary": "executive_summary",
+            "patient demographics": "demographics",
+            "adverse reactions": "reactions",
+            "outcomes section": "outcomes",
+            "outcomes distribution": "outcomes",
+            "temporal analysis": "temporal_trends",
+            "signal and label review": "label_review",
+            "expedited reporting": "compliance",
+        }
+        for key, value in mapping.items():
             if key in lowered:
-                return key.replace(" ", "_").replace("_section", "")
+                return value
         if "demographics" in lowered:
             return "demographics"
         if "temporal" in lowered:
@@ -137,16 +180,21 @@ class LLMGenerator:
         if not complete:
             complete = paragraphs
         target = self._paragraph_target(section)
-        while len(complete) < target or not self._figures_covered(data, "\n\n".join(complete)):
+        joined = "\n\n".join(complete)
+        while (len(complete) < target or not self._figures_covered(data, joined)
+               or self._sentence_count(joined) < 3):
             fallback = self._deterministic_paragraph(section, data)
-            if not fallback:
-                break
-            if fallback in complete:
+            if not fallback or fallback in complete:
                 break
             complete.append(fallback)
+            joined = "\n\n".join(complete)
         # Keep a bounded window, but never drop appended coverage fallbacks:
         # cap only at 2x the target (model draft+final pairs), not at the target.
         return "\n\n".join(complete[-max(target * 2, 4):]).strip()
+
+    @staticmethod
+    def _sentence_count(text: str) -> int:
+        return len(re.findall(r"[.!?](?:\s|$)", text))
 
     @staticmethod
     def _figures_covered(data: Dict[str, Any], content: str) -> bool:
@@ -206,8 +254,9 @@ class LLMGenerator:
         )
         label_prefix = re.compile(
             r'^\*?\s*(?:(?:revised|final|refining|drafting|draft)\s+)?'
-            r'(?:paragraph\s*\d*|para\s*\d*|p\s*\d*)\s*\**\s*'
-            r'(?:draft\s*)?\s*(?:\([^)]*\))?\s*:\s*\*?\s*',
+            r'(?:paragraph\s*\d*\s*|para\s*\d*\s*|p\s*\d*\s*)'
+            r'(?:\w+\s*){0,8}?\**\s*'
+            r'(?:\([^)]*\))?\s*:\s*\*?\s*',
             re.IGNORECASE
         )
         bare_label = re.compile(
@@ -229,7 +278,7 @@ class LLMGenerator:
             cleaned = label_prefix.sub('', stripped)
             cleaned = bare_label.sub('', cleaned)
             cleaned = re.sub(r'^\*\s*', '', cleaned)
-            cleaned = cleaned.strip()
+            cleaned = cleaned.strip('"').strip()
 
             if planning_start.match(cleaned) or planning_content.search(cleaned) \
                     or instruction_start.match(cleaned) \
@@ -320,19 +369,25 @@ class LLMGenerator:
                     f"{female} patients and male for {male} patients.")
         if section == "reactions":
             reactions = data.get('common_reactions', [])
+            serious = data.get('serious_reactions', [])
             top = ", ".join(f"{r['reaction']} ({r['count']})" for r in reactions[:5]) if reactions else "N/A"
-            return (f"The most frequently reported adverse reactions for {product} were {top}.")
+            top_serious = ", ".join(f"{r['reaction']} ({r['count']})" for r in serious[:3]) if serious else "N/A"
+            return (f"The most frequently reported adverse reactions for {product} were {top}. "
+                    f"Serious reports were led by {top_serious}.")
         if section == "outcomes":
             outcomes = data.get('outcomes', {})
             top = ", ".join(f"{k} ({v})" for k, v in outcomes.items()) if outcomes else "N/A"
-            return (f"Outcome information was available for the reported cases: {top}.")
+            fatal = outcomes.get("fatal", 0)
+            return (f"Outcome information was available for the reported cases: {top}. "
+                    f"Fatal cases numbered {fatal}.")
         if section == "temporal_trends":
             tt = data.get('temporal_trends', {})
             monthly = tt.get('monthly_counts', {})
             if monthly:
                 peak = max(monthly.items(), key=lambda kv: kv[1])
+                trough = min(monthly.items(), key=lambda kv: kv[1])
                 return (f"Reporting was distributed across the period, peaking at {peak[1]} reports "
-                        f"in {peak[0]}.")
+                        f"in {peak[0]} and lowest at {trough[1]} in {trough[0]}.")
             return "Temporal data were insufficient for trend analysis."
         if section == "label_review":
             lr = data.get("label_review", {})
@@ -348,7 +403,8 @@ class LLMGenerator:
             return (f"Based on reported data, {exp.get('seven_day_obligations', 'N/A')} fatal serious "
                     f"cases fall under the 7-day expedited obligation and "
                     f"{exp.get('fifteen_day_obligations', 'N/A')} other serious cases under the "
-                    f"15-day obligation per ICH E2A, pending case-level medical review.")
+                    f"15-day obligation per ICH E2A. These figures are derived from the reported "
+                    f"data and remain pending case-level medical review.")
         return ""
 
     # ------------------------------------------------------------------ #

@@ -28,7 +28,7 @@ class LLMConfig:
     max_output_tokens: int = 4096
     max_retries: int = 3
     timeout: int = 60
-    prompt_version: str = "1.2.0"
+    prompt_version: str = "1.3.0"
 
 
 @dataclass

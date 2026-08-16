@@ -9,6 +9,7 @@ from pathlib import Path
 
 from src.config import ReportConfig, SectionConfig
 from src.data_processor import DataProcessor
+from src.golden import run_golden
 from src.llm_generator import LLMGenerator
 from src.validator import ReportValidator
 from src.pader_pipeline import PADERPipeline
@@ -154,6 +155,32 @@ class TestContentCleaner(unittest.TestCase):
         self.assertNotIn("Draft:", out)
         self.assertIn("1067 were classified", out)
 
+    def test_strips_content_label_echo(self):
+        out = self.clean(
+            "Paragraph 2 Content: MedDRA System Organ Class (SOC) roll-up of the top "
+            "reactions with counts.\n"
+            "The top reactions by System Organ Class include Renal and urinary disorders "
+            "with 81 reports and Vascular disorders with 48 reports."
+        )
+        self.assertNotIn("Paragraph 2 Content", out)
+        self.assertIn("top reactions by System Organ Class", out)
+
+    def test_strips_stray_quotes(self):
+        out = self.clean(
+            '""The top reactions by System Organ Class include Renal and urinary disorders '
+            'with 81 reports and Vascular disorders with 48 reports.'
+        )
+        self.assertNotIn('"', out)
+
+    def test_strips_refining_label_with_words(self):
+        out = self.clean(
+            "Refining Paragraph 2 for regulatory tone:* The monthly report volume shows a "
+            "minimum of 20 reports in December 2024 and a maximum of 108 reports in "
+            "October 2025."
+        )
+        self.assertNotIn("Refining Paragraph 2 for regulatory tone", out)
+        self.assertIn("monthly report volume shows a minimum of 20 reports", out)
+
     def test_strips_grounding_rule_echo_and_meta_reasoning(self):
         out = self.clean(
             "Grounding Rule: State ONLY facts supported by provided numbers.\n\n"
@@ -290,6 +317,23 @@ class TestMockIntegration(unittest.TestCase):
             versioned = list(Path(tmp).glob("PADER_Bisoprolol_Report_*.md"))
             self.assertEqual(len(versioned), 1)
 
+    def test_pipeline_sections_meet_sentence_floor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = ReportConfig.padr()
+            cfg.llm.provider = "mock"
+            pipeline = PADERPipeline(str(DATA_PATH), output_dir=tmp, config=cfg)
+            report_path = pipeline.run()
+            text = Path(report_path).read_text(encoding="utf-8")
+            import re as _re
+            for key in cfg.section_keys():
+                m = _re.search(
+                    rf"## {cfg.section_title(key)}\n\n(.*?)(?=\n\n---\s*\n\n## |\n\n## Appendix|$)",
+                    text, flags=_re.DOTALL)
+                body = m.group(1) if m else ""
+                self.assertGreaterEqual(
+                    len(_re.findall(r"[.!?](?:\s|$)", body)), 3,
+                    f"{key} section below 3-sentence floor")
+
 
 class TestGolden(unittest.TestCase):
     """Golden assertions locking deterministic statistics to known values."""
@@ -309,6 +353,59 @@ class TestGolden(unittest.TestCase):
     def test_top_reaction_counts(self):
         top = [r["reaction"] for r in self.stats["common_reactions"][:4]]
         self.assertIn("acute kidney injury", top)
+
+
+class TestGoldenHarness(unittest.TestCase):
+    """Golden regression harness: quality score and golden criteria coverage."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not DATA_PATH.exists():
+            raise unittest.SkipTest("Real dataset not present; skipping integration tests")
+        cls.cfg = ReportConfig.padr()
+        cls.cfg.llm.provider = "mock"
+        with tempfile.TemporaryDirectory() as tmp:
+            cls.result = run_golden(str(DATA_PATH), cls.cfg, output_dir=tmp)
+
+    def test_quality_score_100(self):
+        self.assertGreaterEqual(self.result["quality_score"], 99)
+
+    def test_golden_coverage_100(self):
+        self.assertEqual(self.result["golden_coverage"], 100.0, self.result["golden_failures"])
+
+    def test_golden_passes(self):
+        self.assertTrue(self.result["passed"])
+
+
+class TestGeneralization(unittest.TestCase):
+    """Zero-code-change generalization: synthetic dataset + config only."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not DATA_PATH.exists():
+            raise unittest.SkipTest("Real dataset not present; skipping integration tests")
+        import sys
+        sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+        from make_synthetic import make
+        with tempfile.TemporaryDirectory() as tmp:
+            synth = Path(tmp) / "synth.csv"
+            make(200, seed=7).to_csv(synth, index=False)
+            cfg = ReportConfig.from_file(Path(__file__).parent.parent / "config" / "amlodipine.json")
+            cfg.llm.provider = "mock"
+            pipeline = PADERPipeline(str(synth), output_dir=tmp, config=cfg)
+            report_path = pipeline.run()
+            text = Path(report_path).read_text(encoding="utf-8")
+            vresult = ReportValidator(str(synth), schema_map=cfg.schema_map).validate(text)
+            cls.passed = vresult["passed"]
+            cls.text = text
+            cls.vresult = vresult
+
+    def test_amlodipine_report_generated(self):
+        self.assertIn("# Periodic Safety Update Report (PSUR)", self.text)
+        self.assertIn("Amlodipine", self.text)
+
+    def test_amlodipine_validation_passes(self):
+        self.assertTrue(self.passed, self.vresult)
 
 
 class TestCLI(unittest.TestCase):

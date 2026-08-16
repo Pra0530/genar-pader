@@ -1,0 +1,16 @@
+{
+  "product_name": "Amlodipine",
+  "report_type": "PSUR",
+  "report_title": "Periodic Safety Update Report (PSUR)",
+  "data_path": "data/amlodipine_synthetic.csv",
+  "schema_map": {
+    "report_id": "case_id",
+    "age_years": "age",
+    "patient_sex": "sex",
+    "reporter_country": "country",
+    "meddra_pt": "reaction",
+    "outcome_txt": "outcome",
+    "received_date": "receipt_date",
+    "seriousness_flag": "serious"
+  }
+}

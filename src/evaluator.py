@@ -23,6 +23,20 @@ from src.llm_generator import LLMGenerator
 class ReportEvaluator:
     """Computes quality metrics for a generated report."""
 
+    # Transparent quality rubric (0-100). Every point is a measured quantity:
+    #   grounding 30  - validator hard gate passes (30) or fails (0)
+    #   coverage  20  - proportional to figure coverage %
+    #   artifacts 20  - 0 artifacts = 20; -5 per artifact class, min 0
+    #   structure 15  - all sections present (7.5) + in order (2.5) + min length (5)
+    #   readability 15 - avg sentence 15-35 words (10) + long-sentence pct <= 20 (5)
+    SCORE_RUBRIC = {
+        "grounding": 30,
+        "coverage": 20,
+        "artifacts": 20,
+        "structure": 15,
+        "readability": 15,
+    }
+
     def __init__(self, validator: ReportValidator, config: ReportConfig):
         self.validator = validator
         self.config = config
@@ -36,7 +50,7 @@ class ReportEvaluator:
         artifacts = self._artifacts(report_text)
         structure = self._structure(report_text)
         readability = self._readability(report_text)
-        return {
+        metrics = {
             "grounding": ground,
             "coverage": coverage,
             "artifacts": artifacts,
@@ -44,6 +58,40 @@ class ReportEvaluator:
             "readability": readability,
             "overall_pass": ground["passed"] and structure["all_sections_present"]
                             and artifacts["count"] == 0,
+        }
+        metrics["quality_score"] = self.quality_score(metrics)
+        return metrics
+
+    def quality_score(self, metrics: Dict[str, Any]) -> Dict[str, Any]:
+        """Compute the 0-100 quality score from measured metrics."""
+        parts = {}
+
+        parts["grounding"] = 30 if metrics["grounding"]["passed"] else 0
+
+        c = metrics["coverage"]
+        parts["coverage"] = round(c["coverage_pct"] * 20 / 100, 1)
+
+        parts["artifacts"] = max(20 - 5 * metrics["artifacts"]["count"], 0)
+
+        s = metrics["structure"]
+        parts["structure"] = (
+            7.5 if s["all_sections_present"] else 0
+        ) + (2.5 if s["in_order"] else 0) + (
+            5 if all(s["min_length_ok"].values()) else 0
+        )
+
+        r = metrics["readability"]
+        avg_ok = 15 <= r["avg_words_per_sentence"] <= 35 if r["sentence_count"] else False
+        long_ok = r["long_sentence_pct"] <= 20
+        parts["readability"] = (10 if avg_ok else 0) + (5 if long_ok else 0)
+
+        total = round(sum(parts.values()), 1)
+        return {
+            "total": total,
+            "max": 100,
+            "breakdown": parts,
+            "rubric": self.SCORE_RUBRIC,
+            "note": "Computed from measured metrics; 100 = every gate passes.",
         }
 
     def _coverage(self, ground: Dict[str, Any]) -> Dict[str, Any]:
@@ -156,7 +204,7 @@ class ReportEvaluator:
         fabricating scores.
         """
         excerpt = report_text[:12000]
-        raw = generator._call_provider(f"{self.RUBRIC}\n\nREPORT:\n{excerpt}")
+        raw = generator._call_provider(f"{self.RUBRIC}\n\nREPORT:\n{excerpt}", {})
         scores = {}
         for key, val in re.findall(
                 r'"(grounding|completeness|tone|artifacts|clarity)"\s*:\s*([0-5])',
@@ -186,6 +234,12 @@ class ReportEvaluator:
                      llm_judge: Dict[str, Any] | None = None) -> str:
         metrics = self.evaluate(report_text)
         lines = ["# Evaluation Report", ""]
+        q = metrics["quality_score"]
+        lines.append("## Quality Score")
+        lines.append(f"- **{q['total']} / {q['max']}** ({q['note']})")
+        lines.append(f"- Breakdown: {q['breakdown']}")
+        lines.append(f"- Rubric: {q['rubric']}")
+        lines.append("")
         g = metrics["grounding"]
         lines.append("## Grounding (deterministic)")
         lines.append(f"- Pass: {g['passed']}")

@@ -249,9 +249,24 @@ How I would verify correctness when generating 1,000 reports, not one:
 1. **Automated statistical verification**: A validator re-computes every number in each generated report from the source CSV and diffs it against the LLM output. Any mismatch (count, percentage, date) fails the report. This is deterministic and runs in milliseconds per report. *(Implemented as `src/validator.py`; run via `--validate`.)*
 2. **Grounding check**: Each report's claim set is compared against the data packet that was sent to the LLM — any sentence containing a number not present in the packet is flagged. *(Implemented — untraced-number detection in the validator.)*
 3. **Section completeness**: Validate all required PADER sections exist, in order, with minimum length thresholds.
-4. **Regression harness**: Keep a golden set of N=50 diverse datasets with expert-reviewed expected narratives; every release must not degrade output quality vs the golden set.
-5. **Human sampling**: Randomly sample 5% of generated reports for expert review; track defect rate over time as a quality signal.
-6. **Cost/latency budget**: Track tokens per report, cap retries, and alert on cost anomalies.
+4. **Regression harness**: A golden regression harness (`src/golden.py`) locks per-section golden facts for the reference dataset and runs in every CI gate — any regression that drops a required figure, introduces an artifact, or fails grounding fails the build. *(Implemented; scaling to N=50 expert-reviewed datasets is on the roadmap.)*
+5. **Quality score**: A transparent 0-100 rubric computed from measured metrics — grounding (30), figure coverage (20), artifacts (20), structure (15), readability (15). 100 is only reached when every gate passes; the rubric ships inside `evaluation_report.md`. *(Implemented, `--evaluate`.)*
+6. **Human sampling**: Randomly sample 5% of generated reports for expert review; track defect rate over time as a quality signal.
+7. **Cost/latency budget**: Track tokens per report, cap retries, and alert on cost anomalies. *(Token usage and estimated cost are recorded in the audit trail.)*
+
+### Generalization proof (zero code changes)
+
+`python scripts/make_synthetic.py` generates a synthetic Amlodipine dataset
+with a deliberately different column schema; `config/amlodipine.json` maps it
+via `schema_map` and switches the report type to PSUR. The pipeline then
+produces a validated Amlodipine PSUR with **no code changes**:
+
+```
+python main.py --data data/amlodipine_synthetic.csv \
+               --config config/amlodipine.json --provider mock --validate --evaluate
+```
+
+This runs in every CI gate (local and GitHub).
 
 ## Limitations
 
@@ -269,11 +284,14 @@ How I would verify correctness when generating 1,000 reports, not one:
 - [x] Automated numerical grounding validation (`--validate`)
 - [x] Data-quality annex and audit trail in reports
 - [x] Pinned dependencies + CI workflow
+- [x] Golden regression harness (`python -m src.golden`, runs in CI)
+- [x] Transparent 0-100 quality score (`--evaluate`)
+- [x] Zero-code-change generalization proof (Amlodipine PSUR via config)
+- [ ] Golden regression set at scale (N=50 expert-reviewed datasets)
 - [ ] PDF/DOCX export
 - [ ] MedDRA coding support
 - [ ] Trend analysis algorithms
 - [ ] Caching for API calls
-- [ ] Golden narrative regression harness at scale
 
 ## License
 

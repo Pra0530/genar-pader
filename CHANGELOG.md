@@ -4,6 +4,37 @@ All notable changes to the PADER system. Version numbers in this file are the
 source of truth; `VERSION` and the report audit trail (`prompt_version`) mirror
 the current release.
 
+## [1.3.0] - 2026-08-16
+
+### Added
+- Transparent 0-100 quality score in the evaluation harness. Every point is a
+  measured quantity: grounding (30), figure coverage (20), artifacts (20),
+  structure (15), readability (15). 100 is not claimed — it is computed when
+  every gate passes, and the rubric ships inside `evaluation_report.md`.
+- Golden regression harness (`src/golden.py`, `python -m src.golden`):
+  per-section golden fact criteria for the reference dataset, run offline via
+  the mock provider. Any regression that drops a required fact, introduces an
+  artifact, or fails grounding fails the check (threshold 95).
+- Zero-code-change generalization proof: `scripts/make_synthetic.py` generates
+  a synthetic Amlodipine dataset with a deliberately different column schema,
+  and `config/amlodipine.json` maps it via `schema_map`. New product + new
+  report type (PSUR) + new vendor schema = configuration only.
+- Mock provider is now fully data-driven: it derives every paragraph from the
+  section data packets, so offline tests exercise the same logic paths as live
+  generation for any dataset (this caught two `_detect_section` mapping bugs
+  where "adverse reactions"/"temporal analysis" produced the wrong mock).
+- Local CI gate and GitHub Actions now run the golden regression and the
+  generalization proof as mandatory steps.
+- Validator hardening: recognizes derived label-review figures
+  (reported/unexpected/expected reaction counts) as legitimate, and
+  normalizes comma-formatted numbers ("1,067") so they are not mis-split.
+- Cleaner hardening (all regression-tested): "Paragraph 2 Content:" /
+  "Refining Paragraph 2 for regulatory tone:" label echoes with arbitrary
+  words before the colon, and stray double quotes on paragraph lines.
+- Sentence floor: every section is guaranteed at least 3 sentences
+  (deterministic fallbacks are 2 sentences each), so short sections can no
+  longer slip through the structure rubric.
+
 ## [1.2.0] - 2026-08-16
 
 ### Added
