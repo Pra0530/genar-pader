@@ -1,0 +1,31 @@
+{
+  "product": "Bisoprolol",
+  "source": "Summary of Product Characteristics (curated subset; requires medical review before regulatory use)",
+  "known_adrs": {
+    "bradycardia": {"expected": true, "frequency": "Very common", "soc": "Cardiac disorders"},
+    "hypotension": {"expected": true, "frequency": "Common", "soc": "Vascular disorders"},
+    "dizziness": {"expected": true, "frequency": "Common", "soc": "Nervous system disorders"},
+    "headache": {"expected": true, "frequency": "Common", "soc": "Nervous system disorders"},
+    "fatigue": {"expected": true, "frequency": "Common", "soc": "General disorders and administration site conditions"},
+    "asthenia": {"expected": true, "frequency": "Common", "soc": "General disorders and administration site conditions"},
+    "dyspnoea": {"expected": true, "frequency": "Common", "soc": "Respiratory, thoracic and mediastinal disorders"},
+    "diarrhoea": {"expected": true, "frequency": "Common", "soc": "Gastrointestinal disorders"},
+    "nausea": {"expected": true, "frequency": "Common", "soc": "Gastrointestinal disorders"},
+    "vomiting": {"expected": true, "frequency": "Common", "soc": "Gastrointestinal disorders"},
+    "constipation": {"expected": true, "frequency": "Common", "soc": "Gastrointestinal disorders"},
+    "cold extremities": {"expected": true, "frequency": "Common", "soc": "Vascular disorders"},
+    "depression": {"expected": true, "frequency": "Common", "soc": "Psychiatric disorders"},
+    "insomnia": {"expected": true, "frequency": "Common", "soc": "Psychiatric disorders"},
+    "muscle weakness": {"expected": true, "frequency": "Common", "soc": "Musculoskeletal and connective tissue disorders"},
+    "cramps": {"expected": true, "frequency": "Common", "soc": "Musculoskeletal and connective tissue disorders"},
+    "av block": {"expected": true, "frequency": "Uncommon", "soc": "Cardiac disorders"},
+    "bronchospasm": {"expected": true, "frequency": "Uncommon", "soc": "Respiratory, thoracic and mediastinal disorders"},
+    "worsening of heart failure": {"expected": true, "frequency": "Uncommon", "soc": "Cardiac disorders"},
+    "heart failure": {"expected": true, "frequency": "Uncommon", "soc": "Cardiac disorders"}
+  },
+  "notes": [
+    "acute kidney injury is NOT listed in the curated label subset - treat as potentially unexpected pending medical review",
+    "drug ineffective, drug interaction and off label use are NOT adverse reactions; they are reported as product/efficacy or misuse issues",
+    "This map is a curated subset for demonstration and MUST be replaced with the current authorized label before regulatory use"
+  ]
+}

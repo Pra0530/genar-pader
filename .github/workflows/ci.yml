@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run unit tests (offline, no dataset required)
+        run: python -m unittest discover -s tests -v
+
+      - name: Install dataset and run full test suite
+        env:
+          DATA_GDRIVE_ID: 1J_RNJC4NAi8nuM2CtuR5j0JhcJ-YDYkD
+        run: |
+          pip install gdown
+          mkdir -p data
+          gdown --folder "$DATA_GDRIVE_ID" -O data/ || true
+          ls data/
+          python - <<'EOF'
+          import glob, os, pandas as pd
+          if not glob.glob('data/*.csv'):
+              x = glob.glob('data/*.xlsx') or glob.glob('data/*.xls')
+              if x:
+                  pd.read_excel(x[0]).to_csv('data/Bisoprolol_icsr_sample_1068rows.csv', index=False)
+          EOF
+          python -m unittest discover -s tests -v
+
+      - name: Run mock end-to-end pipeline + validator gate
+        run: |
+          python main.py --data data/Bisoprolol_icsr_sample_1068rows.csv --output /tmp/pader_out --provider mock
+          python main.py --data data/Bisoprolol_icsr_sample_1068rows.csv --output /tmp/pader_out --provider mock --validate

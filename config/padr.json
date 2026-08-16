@@ -1,0 +1,30 @@
+{
+  "report_type": "PADER",
+  "product_name": "Bisoprolol",
+  "report_title": "Periodic Adverse Drug Experience Report (PADER)",
+  "data_path": "data/Bisoprolol_icsr_sample_1068rows.csv",
+  "sections": [
+    { "key": "executive_summary", "title": "Executive Summary", "paragraphs": 2 },
+    { "key": "demographics", "title": "Patient Demographics", "paragraphs": 2 },
+    { "key": "reactions", "title": "Adverse Reactions", "paragraphs": 2 },
+    { "key": "outcomes", "title": "Outcomes", "paragraphs": 2 },
+    { "key": "temporal_trends", "title": "Temporal Analysis", "paragraphs": 2 }
+  ],
+  "llm": {
+    "provider": "google",
+    "model": "gemma-4-31b-it",
+    "temperature": 0.3,
+    "max_output_tokens": 4096,
+    "max_retries": 3,
+    "timeout": 60
+  },
+  "schema_map": {
+    "safetyreportid": "case_id",
+    "patient_patientonsetage": "age",
+    "patient_patientsex": "sex",
+    "primarysourcecountry": "country",
+    "patient_reaction_reactionmeddrapt": "reaction",
+    "patient_reaction_reactionoutcome": "outcome",
+    "receiptdate": "receipt_date"
+  }
+}

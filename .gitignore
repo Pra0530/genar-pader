@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Output
+output/*.md
+output/*.html
+output/*.pdf
+output/*.zip
+
+# Challenge reference PDFs (not part of the deliverable repo)
+*.pdf
+
+# Data (per DATA_USAGE_NOTICE - synthetic only, delete after evaluation)
+data/*.csv
+data/*.xlsx
+data/*.json
+
+# Reports
+reports/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs
+*.log

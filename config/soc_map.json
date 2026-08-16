@@ -1,0 +1,16 @@
+{
+  "product": "Bisoprolol",
+  "source": "Curated MedDRA SOC mapping for the reactions present in the sample dataset",
+  "soc_map": {
+    "acute kidney injury": "Renal and urinary disorders",
+    "hypotension": "Vascular disorders",
+    "dizziness": "Nervous system disorders",
+    "bradycardia": "Cardiac disorders",
+    "dyspnoea": "Respiratory, thoracic and mediastinal disorders",
+    "fatigue": "General disorders and administration site conditions",
+    "diarrhoea": "Gastrointestinal disorders",
+    "drug ineffective": "Product issues",
+    "off label use": "Social circumstances",
+    "drug interaction": "General disorders and administration site conditions"
+  }
+}
