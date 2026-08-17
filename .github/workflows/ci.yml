@@ -30,13 +30,16 @@ jobs:
           pip install gdown
           mkdir -p data
           gdown --folder "$DATA_GDRIVE_ID" -O data/ || true
-          ls data/
+          find data -type f | head
           python - <<'EOF'
           import glob, os, pandas as pd
-          if not glob.glob('data/*.csv'):
-              x = glob.glob('data/*.xlsx') or glob.glob('data/*.xls')
+          # gdown nests files in a subfolder (e.g. data/Assessment/...); search recursively.
+          if not glob.glob('data/*.csv') and not glob.glob('data/**/*.csv', recursive=True):
+              x = glob.glob('data/**/*.xlsx', recursive=True) or glob.glob('data/**/*.xls', recursive=True)
               if x:
                   pd.read_excel(x[0]).to_csv('data/Bisoprolol_icsr_sample_1068rows.csv', index=False)
+          if not os.path.exists('data/Bisoprolol_icsr_sample_1068rows.csv'):
+              raise SystemExit('Dataset download/conversion failed')
           EOF
           python -m unittest discover -s tests -v
 
